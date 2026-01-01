@@ -1,0 +1,211 @@
+---
+title: "README"
+author: "Daniel Del Rosso"
+format: html
+editor: visual
+---
+
+## NHL Stats: Overall Notes
+
+There are basically 2 APIs to keep track of:
+
+-   The NHL API, for game-by-game stats
+
+-   The NHL stats API, for summary stats
+
+Documentation for both can be found at <https://github.com/Zmalski/NHL-API-Reference>.
+
+```{r}
+# Setup
+library(tidyverse)
+library(httr)
+library(httr2)
+library(jsonlite)
+
+source('query_api.R')
+source('accessory_functions.R')
+```
+
+### 0. Designing Functions
+
+I just need a basic wrapper for the API that I can call repeatedly.
+
+#### 0.1: Making data frame of all players
+
+```{r, eval=FALSE}
+all_players_url <- 'https://search.d3.nhle.com/api/v1/search/player?culture=en-us&limit=100000&q=*'
+all_players_json <- query_api(url, type='text')
+all_players_df <- fromJSON(all_players_json)
+                       
+# write_tsv(all_players_df, "all_players.gz")                      
+```
+
+```{r}
+all_players_df <- read_tsv("all_players.gz")
+```
+
+#### 0.2: Making a function that can pull a player ID
+
+```{r}
+pull_player_id('Sidney Crosby')
+```
+
+#### 0.3: Querying Game-By-Game Stats
+
+Testing basic functionality
+
+```{r}
+### Player stats
+
+#/v1/club-schedule-season/{team}/{season}
+
+# Gives all the information on a particular game EXCEPT the winner
+# The winner can be obtained by figuring out which team the winning goalie plays on
+url <- "https://api-web.nhle.com/v1/club-schedule-season/TOR/20232024"
+res <- query_api(url)
+str(res$games[[30]], max.level = 2)
+
+#/v1/gamecenter/{game-id}/boxscore
+url <- "https://api-web.nhle.com/v1/gamecenter/2023010007/boxscore"
+res <- query_api(url)
+
+#/v1/player/{player}/game-log/{season}/{game-type}
+# Example: Sidney Crosby
+url <- "https://api-web.nhle.com/v1/player/8471675/game-log/20232024/2"
+res <- query_api(url)
+str(res$gameLog[[1]], max.level = 2)
+
+test_box <- get_boxscore('2023010007')
+
+```
+
+Each game is identified with a unique `gameID`, which will be the key to linking players to game by game stats
+
+### 1. How unusual is the Capital's record when Protas Scores?
+
+The Washington capitals were said to be something like 39-2-4 in 2024-25 when Alaiksei Protas recorded a point. That seems unusual. But HOW unusual?
+
+First, let's check this stat.
+
+We first need to find the IDs of all the games that Protas scored, and then find out how the team did in those games.
+
+```{r}
+protas_games <- obtain_player_info_by_season(pull_player_id("Aliaksei Protas"), "20242025")
+gameIds_where_protas_scored <- protas_games %>%
+    filter(points > 0) %>%
+    pull(gameId)
+```
+
+```{r}
+caps_record_when_protas_scores <- sapply(gameIds_where_protas_scored, function(x) pull_game_result("WSH", x))
+caps_record_when_protas_scores
+```
+
+We have at last confirmed the result. We now want to see if it is an unusual one.
+
+The first thing I am curious about is the difference between the win percentage of the Capitals when anyone scores a point (i.e. E(Win \| \> 0 goals), or the Caps' record in non-shutout games) and the win percentage of the Capitals when someone specific scores a point (i.e. sum_X\[E(Win \| Player X gets a point) \* games player X played / total games played over all X\]
+
+```{r}
+wsh_games_20242025 <- obtain_team_info_by_season("WSH", "20242025")
+
+wsh_record_in_non_shutout_games <- wsh_games_20242025 |>
+    filter(team_score > 0) |>
+    pull(result)
+
+wsh_record_overall <-  wsh_games_20242025 |>
+    pull(result)
+
+summarize_record(wsh_record_in_non_shutout_games)
+#summarize_record(wsh_record_overall)
+```
+
+```{r}
+# Pull the set of skater IDs for the Capitals this season (characters for comparisons)
+wsh_skater_ids <- obtain_skater_stats("WSH", "20242025") |>
+  dplyr::pull(playerId) |>
+  unique() |>
+  as.character()
+
+# cache game results to avoid repeat API calls across players
+.result_cache <- new.env(parent = emptyenv())
+get_result_cached <- function(game_id) {
+  game_id_chr <- as.character(game_id)
+  if (exists(game_id_chr, envir = .result_cache, inherits = FALSE)) {
+    return(.result_cache[[game_id_chr]])
+  }
+  res <- pull_game_result("WSH", game_id)
+  .result_cache[[game_id_chr]] <- res
+  res
+}
+
+records <- vector("list", length(wsh_skater_ids))
+for (i in seq_along(wsh_skater_ids)) {
+  player <- wsh_skater_ids[i]
+  if (player == "8481656") next # Protas
+
+  player_games <- obtain_player_info_by_season(player, "20242025")
+
+  # skip games after a trade (only keep WSH games)
+  player_games <- dplyr::filter(player_games, teamAbbrev == "WSH")
+
+  game_ids <- player_games %>%
+    dplyr::filter(points > 0) %>%
+    dplyr::pull(gameId)
+
+  # use cached results
+  records[[i]] <- vapply(game_ids, get_result_cached, FUN.VALUE = character(1))
+}
+```
+
+```{r}
+records_when_someone_scores <- lapply(records, summarize_record)
+
+n <- length(records_when_someone_scores)
+ppct_vec <- numeric(n)
+points_vec <- numeric(n)
+games_vec <- numeric(n)
+
+for(i in seq_len(n)){
+   record <- records_when_someone_scores[[i]]
+   ppct_vec[i] <- record$points_pct
+   points_vec[i] <- record$points
+   games_vec[i] <- round(points_vec[i]/(2 * ppct_vec[i]))
+}
+avg_ppct <- sum(points_vec, na.rm = T)/(2*sum(games_vec, na.rm = T))
+avg_ppct
+```
+
+So perhaps unsurprisingly, the point percentage when someone specific scores is much, much higher than when anyone scores. This may seem counterintuitive, but it is the same kind of counterintuitive that a lot of results in probability are.
+
+Protas isn't really that far from the rest of the team! At this point, I think that it is safe to consider the case closed.
+
+```{r}
+plot_df <- tibble(
+  player_id   = wsh_skater_ids,
+  points      = points_vec,
+  points_pct  = ppct_vec
+) |>
+  dplyr::filter(!is.na(points_pct), points >= 5)
+
+ggplot(plot_df, aes(x = points_pct, y = 0)) +
+  geom_jitter(height = 0.05, width = 0, alpha = 0.4, size = 2, color = "steelblue") +
+  geom_point(data = tibble(points_pct = 0.9111),
+             aes(x = points_pct, y = 0),
+             color = "red", size = 3) +
+  geom_text(data = tibble(points_pct = 0.9111),
+            aes(x = points_pct, y = 0.07, label = "Protas = 0.9111"),
+            color = "red", size = 3) +
+  scale_x_continuous(labels = scales::percent_format(accuracy = 1)) +
+  labs(
+    title = "Points percentage when player scores (players with ≥5 points)",
+    x = "Points percentage",
+    y = NULL
+  ) +
+  theme_minimal() +
+  theme(axis.text.y = element_blank(),
+        axis.ticks.y = element_blank())
+```
+
+```{r}
+habs_games_20242025 
+```

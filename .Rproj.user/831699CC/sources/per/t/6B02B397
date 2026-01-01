@@ -1,0 +1,32 @@
+{
+    "id": "6B02B397",
+    "path": "~/NHL_stats/NHL_stats.qmd",
+    "project_path": "NHL_stats.qmd",
+    "type": "quarto_markdown",
+    "hash": "3141568789",
+    "contents": "",
+    "dirty": false,
+    "created": 1767037788207.0,
+    "source_on_save": false,
+    "relative_order": 1,
+    "properties": {
+        "rmdVisualMode": "true",
+        "rmdVisualWrapConfigured": "true",
+        "tempName": "Untitled1",
+        "source_window_id": "",
+        "Source": "Source",
+        "cursorPosition": "52,0",
+        "scrollLine": "0",
+        "docOutlineVisible": "0",
+        "rmdVisualCollapsedChunks": "",
+        "rmdVisualModeLocation": "2:0"
+    },
+    "folds": "",
+    "lastKnownWriteTime": 1767301874,
+    "encoding": "UTF-8",
+    "collab_server": "",
+    "source_window": "",
+    "last_content_update": 1767301874522,
+    "read_only": false,
+    "read_only_alternatives": []
+}

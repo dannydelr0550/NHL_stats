@@ -1,0 +1,26 @@
+{
+    "id": "82C5BAB2",
+    "path": "~/NHL_stats/query_api.r",
+    "project_path": "query_api.r",
+    "type": "r_source",
+    "hash": "2332085812",
+    "contents": "",
+    "dirty": false,
+    "created": 1767037803647.0,
+    "source_on_save": false,
+    "relative_order": 2,
+    "properties": {
+        "source_window_id": "",
+        "Source": "Source",
+        "cursorPosition": "4,54",
+        "scrollLine": "0"
+    },
+    "folds": "",
+    "lastKnownWriteTime": 1767214270,
+    "encoding": "UTF-8",
+    "collab_server": "",
+    "source_window": "",
+    "last_content_update": 1767214270,
+    "read_only": false,
+    "read_only_alternatives": []
+}
